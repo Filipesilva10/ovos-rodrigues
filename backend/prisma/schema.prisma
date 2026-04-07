@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Fornecedor {
+  id          Int      @id @default(autoincrement())
+  nome        String
+  telefone    String?
+  cidade      String?
+  observacoes String?
+  ativo       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  produtos    Produto[]
+  entradas    EntradaEstoque[]
+  contasPagar ContaPagar[]
+}
+
+model Cliente {
+  id            Int      @id @default(autoincrement())
+  nome          String
+  telefone      String?
+  endereco      String?
+  limiteCredito Decimal  @default(0) @db.Decimal(10, 2)
+  observacoes   String?
+  ativo         Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vendas        Venda[]
+  contasReceber ContaReceber[]
+}
+
+model Produto {
+  id                 Int      @id @default(autoincrement())
+  nome               String
+  tipo               String   // 'granel' | 'embalado' | 'codorna'
+  precoCompra        Decimal  @db.Decimal(10, 2)
+  precoVenda         Decimal  @db.Decimal(10, 2)
+  fornecedorId       Int?
+  unidade            String   @default("caixa") // 'caixa' | 'embalagem' | 'unidade'
+  ovosPorUnidade     Int?     // total ovos por unidade (360 para caixas granel)
+  embalagensPerCaixa Int?     // embalagens por caixa (20 para c/12, 10 para c/20)
+  estoqueMinimo      Decimal  @default(5) @db.Decimal(10, 2)
+  ativo              Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  fornecedor    Fornecedor?         @relation(fields: [fornecedorId], references: [id])
+  estoque       Estoque?
+  entradas      EntradaEstoque[]
+  itensVenda    ItemVenda[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([fornecedorId])
+}
+
+model Estoque {
+  id            Int      @id @default(autoincrement())
+  produtoId     Int      @unique
+  estoqueNovo   Decimal  @default(0) @db.Decimal(10, 2)
+  estoqueAntigo Decimal  @default(0) @db.Decimal(10, 2)
+  estoqueBalcao Decimal  @default(0) @db.Decimal(10, 2)
+  updatedAt     DateTime @updatedAt
+
+  produto Produto @relation(fields: [produtoId], references: [id])
+}
+
+model EntradaEstoque {
+  id           Int      @id @default(autoincrement())
+  fornecedorId Int
+  produtoId    Int
+  quantidade   Decimal  @db.Decimal(10, 2)
+  precoCompra  Decimal  @db.Decimal(10, 2)
+  data         DateTime @default(now())
+  observacoes  String?
+
+  fornecedor Fornecedor @relation(fields: [fornecedorId], references: [id])
+  produto    Produto    @relation(fields: [produtoId], references: [id])
+
+  @@index([fornecedorId])
+  @@index([produtoId])
+  @@index([data])
+}
+
+model MovimentacaoEstoque {
+  id          Int      @id @default(autoincrement())
+  produtoId   Int
+  tipo        String   // 'novo_para_antigo' | 'novo_para_balcao' | 'antigo_para_balcao'
+  quantidade  Decimal  @db.Decimal(10, 2)
+  data        DateTime @default(now())
+  observacoes String?
+
+  produto Produto @relation(fields: [produtoId], references: [id])
+
+  @@index([produtoId])
+  @@index([data])
+}
+
+model Venda {
+  id             Int      @id @default(autoincrement())
+  clienteId      Int
+  data           DateTime @default(now())
+  valorTotal     Decimal  @db.Decimal(10, 2)
+  formaPagamento String   // 'dinheiro' | 'pix' | 'cartao' | 'fiado'
+  status         String   @default("pendente") // 'pago' | 'pendente'
+  observacoes    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  cliente      Cliente       @relation(fields: [clienteId], references: [id])
+  itens        ItemVenda[]
+  contaReceber ContaReceber?
+
+  @@index([clienteId])
+  @@index([data])
+  @@index([status])
+}
+
+model ItemVenda {
+  id         Int     @id @default(autoincrement())
+  vendaId    Int
+  produtoId  Int
+  quantidade Decimal @db.Decimal(10, 2)
+  valorUnit  Decimal @db.Decimal(10, 2)
+  valorTotal Decimal @db.Decimal(10, 2)
+
+  venda   Venda   @relation(fields: [vendaId], references: [id])
+  produto Produto @relation(fields: [produtoId], references: [id])
+
+  @@index([vendaId])
+  @@index([produtoId])
+}
+
+model ContaPagar {
+  id            Int       @id @default(autoincrement())
+  fornecedorId  Int
+  descricao     String
+  valor         Decimal   @db.Decimal(10, 2)
+  vencimento    DateTime
+  status        String    @default("pendente") // 'pago' | 'pendente'
+  dataPagamento DateTime?
+  observacoes   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  fornecedor Fornecedor @relation(fields: [fornecedorId], references: [id])
+
+  @@index([fornecedorId])
+  @@index([vencimento])
+  @@index([status])
+}
+
+model ContaReceber {
+  id              Int       @id @default(autoincrement())
+  clienteId       Int
+  vendaId         Int?      @unique
+  descricao       String
+  valor           Decimal   @db.Decimal(10, 2)
+  vencimento      DateTime
+  status          String    @default("pendente") // 'recebido' | 'pendente'
+  dataRecebimento DateTime?
+  observacoes     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+  venda   Venda?  @relation(fields: [vendaId], references: [id])
+
+  @@index([clienteId])
+  @@index([vencimento])
+  @@index([status])
+}

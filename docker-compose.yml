@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ovos_rodrigues_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ovos_rodrigues
+      POSTGRES_USER:     postgres
+      POSTGRES_PASSWORD: ovos123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations/001_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./backend/migrations/002_expenses.sql:/docker-entrypoint-initdb.d/02_expenses.sql
+      - ./backend/seeds/initial_data.sql:/docker-entrypoint-initdb.d/03_seeds.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ovos_rodrigues"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
